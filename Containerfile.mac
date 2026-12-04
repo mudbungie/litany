@@ -64,11 +64,22 @@
 # `Cargo.toml` is load-bearing for this file — widening it back to `clock` un-
 # ports the mac build.
 #
-# AND IT IS A C TOOLCHAIN, DELIBERATELY. The house posture bans the openssl and
-# aws-lc classes to stop a C toolchain arriving IMPLICITLY, through a
-# dependency edge nobody reviewed. This one arrives explicitly, in a file that
-# argues for it, pinned by version and sha256, in a build stage that is
-# discarded. The posture is against the accident, not against the compiler.
+# AND IT IS A C TOOLCHAIN, DELIBERATELY. The house posture bans the openssl
+# class (`openssl-sys`, `native-tls`) to stop a C toolchain arriving
+# IMPLICITLY, through a dependency edge nobody reviewed. This one arrives
+# explicitly, in a file that argues for it, pinned by version and sha256, in a
+# build stage that is discarded. The posture is against the accident, not
+# against the compiler.
+#
+# AND SINCE BRAZEN 0.0.26 IT COMPILES THE ADAPTER'S TLS TOO. The aws-lc class
+# stood beside openssl in that ban until operator ruling 2026-12-03 lifted it
+# for one reason: post-quantum key exchange. rustls' `ring` provider has no
+# post-quantum group in any version; `aws-lc-rs` has the hybrid X25519MLKEM768
+# (X25519 and ML-KEM-768 together), and brazen offers it first on every HTTPS
+# connection. So `aws-lc-sys` is in this graph on purpose, and `zig cc` is what
+# cross-compiles its vendored C and assembly for darwin — it links libSystem
+# only, so THE LIMIT above still holds (`make mac-artifact`, measured at the
+# 0.0.26 pin).
 # ---------------------------------------------------------------------------
 
 # Stage 1 — build. The same digest-pinned base as `Containerfile`, so the mac
@@ -133,6 +144,7 @@ COPY template ./template
 COPY schemas ./schemas
 COPY skills ./skills
 COPY install ./install
+COPY workflows ./workflows
 
 # Only the `litany` binary, as in the Linux build: `agent-eval` and
 # `litany-eval-agent` are repo-side evaluation tooling with no meaning on a

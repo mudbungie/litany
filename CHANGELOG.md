@@ -33,6 +33,8 @@ the next close rather than reaching a release.
 
 ## [Unreleased]
 
+- Make `make image` and `make mac-artifact` build again and say what they compile: both Containerfiles copy `workflows/` (the embedded default workflow, without which the build stage failed), and their comments name `aws-lc-sys` — not `ring` — as the adapter's C, with the 2026-12-03 ruling that lifted the aws-lc ban for post-quantum key exchange (X25519MLKEM768) [bl-a255]
+
 ## [0.0.23](https://github.com/mudbungie/litany/compare/litany-v0.0.22...litany-v0.0.23) - 2026-12-03
 
 - Pin brazen `=0.0.26`, ingested unattended from crates.io (`make ingest`). What the release carries is brazen's own changelog.

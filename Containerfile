@@ -20,8 +20,14 @@
 FROM docker.io/library/rust:1.95.0-alpine3.22@sha256:064dfc925d68d1a63f4fd2871bd7dc6e6ea56692989a487185855d62885d90aa AS build
 
 # `musl-dev` is not incidental. The provider adapter's TLS stack compiles C
-# (`ring`), and so does nothing else in this build. It is confined to this
-# stage; the runtime layer carries no compiler.
+# and assembly (`aws-lc-sys`, the vendored library under rustls' `aws-lc-rs`
+# provider), and so does nothing else in this build. It was `ring` until brazen
+# 0.0.26: operator ruling 2026-12-03 took the provider that has the hybrid
+# post-quantum key exchange X25519MLKEM768 (X25519 and ML-KEM-768 together),
+# which `ring` has in no version. The base image's own `gcc` and these headers
+# are all it asks for — no cmake, no nasm, no bindgen (`make image`, measured
+# at the 0.0.26 pin). It is confined to this stage; the runtime layer carries
+# no compiler.
 RUN apk add --no-cache musl-dev
 
 WORKDIR /src
@@ -46,9 +52,9 @@ RUN set -eu; \
       exit 1; \
     fi
 
-# The workspace manifests, the crate source, and the four embedded asset trees
+# The workspace manifests, the crate source, and the five embedded asset trees
 # `include_dir!`/`include_str!` read at compile time — `template/`, `schemas/`,
-# `skills/`, `install/models.yaml`. Their absence is a build failure, which is
+# `skills/`, `install/models.yaml`, `workflows/`. Their absence is a build failure, which is
 # why they are named here beside `src/` rather than assumed.
 #
 # `crates/` is copied whole although only the `litany` binary is built: cargo
@@ -61,6 +67,7 @@ COPY template ./template
 COPY schemas ./schemas
 COPY skills ./skills
 COPY install ./install
+COPY workflows ./workflows
 
 # `--locked` for the same reason the gate uses it: the committed Cargo.lock is
 # the dependency answer, and a build allowed to solve for a different one is
