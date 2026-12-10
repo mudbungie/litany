@@ -1,7 +1,8 @@
 +++
 title = "Thinking signatures are dropped: the staging sink ignores signature_delta, so every stored thinking block has signature null and brazen omits it on replay"
 created = 1796879051
-updated = 1796879051
+updated = 1796880601
+claimant = "Bagpipes-litany2"
 priority = 2
 root_commit = "12899370c9ec7a5ed7f8e26d3d4fb914ea6c3310"
 +++
