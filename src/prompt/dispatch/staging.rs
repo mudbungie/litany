@@ -46,15 +46,23 @@ use std::path::{Path, PathBuf};
 /// anywhere"); it is finalized to disk and dropped at `content_stop`.
 enum Block {
     Text(String),
-    /// Thinking text. The v=1 stream carries no signature (brazen drops
-    /// the non-canonical `signature_delta`), so the sealed block is a
-    /// `signature: None` thinking block — the faithful capture of what
-    /// the adapter emits.
-    Thinking(String),
+    /// Thinking text and its signature. `signature` is the opaque
+    /// replay token a `signature_delta` carries (Anthropic's thinking
+    /// signature): brazen's Anthropic encoder omits an unsigned thinking
+    /// block on replay, so dropping it would silently cut the model's
+    /// prior reasoning out of every later request (bl-f81b). `None` when
+    /// the stream sent none.
+    Thinking {
+        text: String,
+        signature: Option<String>,
+    },
+    /// A tool call. `signature` is the same delta on a tool block —
+    /// Google's `thoughtSignature`, which Gemini requires back on replay.
     ToolUse {
         id: String,
         name: String,
         json: String,
+        signature: Option<String>,
     },
     /// `redacted_thinking` and any forward-compat kind: nothing
     /// canonical to reconstruct from the v=1 deltas, so the block
@@ -132,8 +140,12 @@ impl StagingWriter {
     fn on_delta(&mut self, delta: &Delta) {
         match (&mut self.cur, delta) {
             (Some(Block::Text(s)), Delta::TextDelta(t)) => s.push_str(t),
-            (Some(Block::Thinking(s)), Delta::ThinkingDelta(t)) => s.push_str(t),
+            (Some(Block::Thinking { text, .. }), Delta::ThinkingDelta(t)) => text.push_str(t),
             (Some(Block::ToolUse { json, .. }), Delta::JsonDelta(t)) => json.push_str(t),
+            (
+                Some(Block::Thinking { signature, .. } | Block::ToolUse { signature, .. }),
+                Delta::SignatureDelta(t),
+            ) => signature.get_or_insert_default().push_str(t),
             _ => {}
         }
     }
@@ -149,13 +161,18 @@ impl StagingWriter {
         };
         let content = match block {
             Block::Text(text) => Content::Text(text),
-            Block::Thinking(text) => Content::Thinking {
+            Block::Thinking { text, signature } => Content::Thinking {
                 text,
-                signature: None,
+                signature,
                 id: None,
                 encrypted_content: None,
             },
-            Block::ToolUse { id, name, json } => {
+            Block::ToolUse {
+                id,
+                name,
+                json,
+                signature,
+            } => {
                 let input = if json.is_empty() {
                     serde_json::Value::Object(serde_json::Map::new())
                 } else {
@@ -165,7 +182,7 @@ impl StagingWriter {
                     id,
                     name,
                     input,
-                    signature: None,
+                    signature,
                 }
             }
             Block::Skip => return Ok(()),
@@ -213,11 +230,15 @@ impl StagingWriter {
 fn open_block(kind: &ContentKind) -> Block {
     match kind {
         ContentKind::Text {} => Block::Text(String::new()),
-        ContentKind::Thinking { .. } => Block::Thinking(String::new()),
+        ContentKind::Thinking { .. } => Block::Thinking {
+            text: String::new(),
+            signature: None,
+        },
         ContentKind::ToolUse { id, name } => Block::ToolUse {
             id: id.clone(),
             name: name.clone(),
             json: String::new(),
+            signature: None,
         },
         _ => Block::Skip,
     }

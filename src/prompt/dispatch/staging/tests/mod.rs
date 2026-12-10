@@ -6,9 +6,11 @@
 //! its serialization. Block-content behavior lives here;
 //! segment-authority behavior (truncate / accumulate / seal) and the
 //! sealed object's own shape — including the usage sibling — live in
-//! [`authority`].
+//! [`authority`]; a block's opaque replay token (`signature_delta`) and
+//! its trip into the next request live in [`signature`].
 
 mod authority;
+mod signature;
 
 use super::*;
 use brazen::{ContentKind, Delta, Event};
@@ -98,7 +100,7 @@ fn appends_text_thinking_and_tool_use_blocks_in_order() {
         sealed_blocks(w, &path),
         vec![
             Content::Text("t".into()),
-            // The v=1 stream carries no signature (§4.4) → None.
+            // No `signature_delta` on the block → None (`signature`).
             Content::Thinking {
                 text: "mull".into(),
                 signature: None,
