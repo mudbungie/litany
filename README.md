@@ -1207,8 +1207,10 @@ returns by depositing a result message at the address its epitaph names
    entry, so it always lands in the immediately following user message.
    Closing each tool step, the executor reads the **compaction
    checkpoint clock** (§2.7, §6) — `compaction.intermediate.trigger` in
-   `workflow.yaml`: `every_n_commits`, `every_t_seconds`, or the
-   agent-elected `on_flush`, all derived from git (commits and elapsed
+   `workflow.yaml`: `prompt_tokens` (the shipped default) and
+   `window_percent`, both read off the provider's usage report on the
+   newest model entry; or `every_n_commits`, `every_t_seconds`, or the
+   agent-elected `on_flush`, those derived from git (commits and elapsed
    seconds since **this branch's own founding commit** — its dispatch
    commit, or its last compaction base if that is newer; never a stored
    counter, and never the inherited history a fork brings with it). A

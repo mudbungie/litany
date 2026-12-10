@@ -33,6 +33,7 @@ the next close rather than reaching a release.
 
 ## [Unreleased]
 
+- **compaction measures context, not turns: a `prompt_tokens` trigger, shipped as the default at `n: 150000`.** The commit clock compacted a conversation holding under 13,000 prompt tokens four minutes in — twenty commits of anything, a run of one-word turns included. `compaction.intermediate.trigger: prompt_tokens` is due when the last model call's whole prompt, as the provider reported it, reaches `n`; it needs no context window, so no provider row is declined under it. `n` is the operator's "nearly full": set it below the smallest window any role runs on. `window_percent` remains for rows that state a window; `keep_recent_tokens` at or over `n` is refused under the new trigger. Workspaces seeded from an older template keep their own `compaction:` block until it is edited [bl-b1ff]
 - Make `make image` and `make mac-artifact` build again and say what they compile: both Containerfiles copy `workflows/` (the embedded default workflow, without which the build stage failed), and their comments name `aws-lc-sys` — not `ring` — as the adapter's C, with the 2026-12-03 ruling that lifted the aws-lc ban for post-quantum key exchange (X25519MLKEM768) [bl-a255]
 
 ## [0.0.23](https://github.com/mudbungie/litany/compare/litany-v0.0.22...litany-v0.0.23) - 2026-12-03

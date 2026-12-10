@@ -2,9 +2,10 @@
 //!
 //! Compaction runs at **checkpoints** during a branch's execution. The
 //! triggers are declared in the governing config's `workflow.yaml`
-//! `compaction:` block (§6) — `every_n_commits`, `every_t_seconds`, or
-//! the agent-elected `on_flush` — and are read **at the step boundary by
-//! the executor**, which already holds the loaded workflow config (§6 hop
+//! `compaction:` block (§6) — `prompt_tokens` and `window_percent` (the
+//! provider's usage report, [`usage`]), `every_n_commits`,
+//! `every_t_seconds`, or the agent-elected `on_flush` — and are read **at
+//! the step boundary by the executor**, which already holds the loaded workflow config (§6 hop
 //! step 4). A branch with no configured trigger never compacts (§2.7).
 //!
 //! This module is the evaluation, kept **minimal and binding-shaped** so
@@ -113,8 +114,8 @@ pub struct CheckpointState {
     pub compaction_in_flight: bool,
     /// The provider's report on the branch's newest model entry — its
     /// prompt side and the model's context window, both as reported
-    /// ([`usage`]). Drives `window_percent`. `None` before the branch's
-    /// first model call.
+    /// ([`usage`]). Drives `window_percent` and `prompt_tokens`. `None`
+    /// before the branch's first model call.
     pub last_usage: Option<LastUsage>,
 }
 
@@ -153,6 +154,9 @@ pub fn due(cfg: Option<&CompactionConfig>, state: &CheckpointState) -> Result<bo
         CompactionTrigger::EveryNCommits => threshold(u64::from(state.commits_since_checkpoint)),
         CompactionTrigger::EveryTSeconds => threshold(state.seconds_since_checkpoint),
         CompactionTrigger::OnFlush => state.flush_requested,
+        CompactionTrigger::PromptTokens => {
+            threshold(state.last_usage.as_ref().map_or(0, |u| u.prompt_tokens))
+        }
         CompactionTrigger::WindowPercent => {
             return usage::due(cfg.intermediate.n, state.last_usage.as_ref());
         }

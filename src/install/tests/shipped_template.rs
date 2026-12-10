@@ -169,14 +169,14 @@ fn the_embedded_template_ships_no_facts_file() {
 
 /// The shipped context-economy numbers, pinned (bl-ce09).
 ///
-/// These four are severable policy, and severable policy that nothing
-/// asserts is policy the next edit moves without noticing. They are
-/// pinned together rather than one apiece because they are **one
-/// decision**: the compaction clock counts commits, and what a commit
-/// costs is the tool-output bound, so a change to either without the
-/// other is the pairing that shipped 16 KiB results under a ten-step
-/// clock — an ordinary conversation compacting six times and spending
-/// millions of tokens on a four-task status report.
+/// These are severable policy, and severable policy that nothing
+/// asserts is policy the next edit moves without noticing. They were
+/// pinned together as **one decision** while the clock counted commits,
+/// because what a commit cost was the tool-output bound (bl-ce09: 16 KiB
+/// results under a ten-step clock compacted an ordinary conversation six
+/// times). Since the clock measures the prompt itself (`prompt_tokens`,
+/// operator ruling 2026-12-09) the bound no longer moves the clock; it
+/// still sets what every step pays, so both stay pinned.
 ///
 /// The reasoning behind each value lives beside it in
 /// `template/workflow.yaml` and in `docs/DESIGN_CONTEXT_ECONOMY.md`
@@ -203,9 +203,12 @@ fn the_shipped_workflow_pins_the_context_economy_numbers() {
         .expect("the shipped clock is declared")
         .intermediate;
     assert_eq!(
-        intermediate.n,
-        Some(60),
-        "about thirty steps at two commits each"
+        (intermediate.trigger, intermediate.n),
+        (
+            crate::config::CompactionTrigger::PromptTokens,
+            Some(150_000)
+        ),
+        "the clock measures context, not turns; see workflow.yaml's comment before moving it"
     );
     assert_eq!(intermediate.extract_bytes, Some(8192));
 }

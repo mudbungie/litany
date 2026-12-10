@@ -132,6 +132,39 @@ fn window_percent_takes_n_as_a_percentage_and_refuses_the_rest() {
 }
 
 #[test]
+fn prompt_tokens_needs_n_and_a_token_tail_below_it() {
+    // §5.1/§5.2: the token trigger takes `n` in prompt tokens, required
+    // like the other clocked triggers; a token tail at or over it would
+    // leave every landing's next call at or over `n` — re-armed forever —
+    // so it is refused, the twin of `keep_recent >= n` under the commit
+    // clock. A commit tail is in another unit and passes.
+    let at = |rest: &str| {
+        parse(&format!(
+            "events: {{}}\ncompaction:\n  intermediate:\n    trigger: prompt_tokens\n{rest}"
+        ))
+    };
+    assert_eq!(
+        at("    n: 150000\n")
+            .unwrap()
+            .compaction
+            .unwrap()
+            .intermediate
+            .n,
+        Some(150_000)
+    );
+    assert!(matches!(at(""), Err(LoadError::Invalid { .. })));
+    match at("    n: 1000\n    keep_recent_tokens: 1000\n").unwrap_err() {
+        LoadError::Invalid { key, message, .. } => {
+            assert_eq!(key, "compaction.intermediate.keep_recent_tokens");
+            assert!(message.contains("re-arm"), "{message}");
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    assert!(at("    n: 1000\n    keep_recent_tokens: 999\n").is_ok());
+    assert!(at("    n: 1000\n    keep_recent: 5000\n").is_ok());
+}
+
+#[test]
 fn the_retained_tail_is_declared_once_in_one_unit() {
     // §5.2: `keep_recent` (commits) and `keep_recent_tokens` (the
     // provider's prompt tokens) are one fact in two units. Either alone

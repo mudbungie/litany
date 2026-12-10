@@ -63,43 +63,59 @@ events:
 # rebase-forward (the `compactor_return: land_compaction` binding above):
 # the span before the point squashes into a compaction base and the live
 # tail replays on top, zero downtime. `trigger` is one of
-# `every_n_commits`, `every_t_seconds` (both take `n`), or `on_flush` (the
-# agent-elected `flush`, no `n`). `keep_recent` (optional, default 0) keeps
-# the most recent commits out of the span; it must stay below `n` under
-# `every_n_commits`. `extract_bytes` (optional) caps the extract the
+# `prompt_tokens` (`n` = prompt tokens: due when the branch's last model
+# call's whole prompt, as the provider reported it, reached `n`),
+# `window_percent` (`n` = the percent of the model's context window that
+# same prompt fills, 1..=100 — the provider's own numbers, both of them:
+# the prompt side of the newest model entry's `usage` report against the
+# `context_window` the same report carries), `every_n_commits`,
+# `every_t_seconds` (both take `n`), or `on_flush` (the agent-elected
+# `flush`, no `n`). `keep_recent` (optional, default 0) keeps the most
+# recent commits out of the span; it must stay below `n` under
+# `every_n_commits`. `keep_recent_tokens` states the same retained tail in
+# the provider's own unit instead — keep the longest stretch of the
+# transcript that cost at most that many prompt tokens to append, read off
+# successive model entries' `usage` reports, no tokenizer and no stored
+# counter; it must stay below `n` under `prompt_tokens`, or every landing
+# would re-arm the clock. One tail or the other, never both: declaring
+# both is refused at load. `extract_bytes` (optional) caps the extract the
 # landing itself derives — `summary/<NNN>.refs.md`, the verbatim user
-# messages, error strings, pull-request numbers, commit shas and paths
-# the compaction takes out of context, written by code beside the
-# compactor's prose (docs/DESIGN_CONTEXT_ECONOMY.md §5.3); omit it and no
-# extract is written. Omit the whole block and the branch never compacts.
+# messages, error strings, pull-request numbers, commit shas and paths the
+# compaction takes out of context, written by code beside the compactor's
+# prose (docs/DESIGN_CONTEXT_ECONOMY.md §5.3); omit it and no extract is
+# written. Omit the whole block and the branch never compacts.
 #
-# `n: 60` and `extract_bytes: 8192` are chosen together with the
-# `tool_output:` bound below, because the clock counts commits and what
-# a commit COSTS is that bound (bl-ce09). A step writes two commits, so
-# 60 is about thirty steps. At the shipped 4 KiB-per-result bound a
-# tool-heavy step appends a few thousand prompt tokens, so a span of
-# thirty steps is tens of thousands — inside every shipped model's
-# window, with the retained tail and the pinned head on top. The
-# previous `n: 20` fired every ten steps whatever the context held: on
-# the measured goals an ordinary conversation compacted six times, and
-# each compaction is a model dispatch carrying the whole inherited
-# transcript, so the clock cost more than the context it was reclaiming.
-# The rule the pair is picked under is: an ORDINARY conversation should
-# finish without compacting once, and a long one should compact rarely
-# rather than continuously.
+# THE KNOB IS `n`: how full a conversation's context gets before it is
+# compacted — "nearly full" is yours to decide. The clock measures the
+# context itself, never how many turns produced it (operator ruling
+# 2026-12-09): a hundred turns of "hi" hold a few thousand tokens and
+# never compact; one long tool-heavy turn may. 150000 suits a 200k-token
+# window with room for the reply; set it below the SMALLEST window any
+# role here runs on — a model whose window is under `n` never compacts,
+# and the provider's own refusal of an overlong prompt is what you meet
+# instead (a failed step, loud). The compactor reads the span it folds,
+# so its model's window must hold `n` too.
 #
-# `extract_bytes` moved with it for a reason that is not symmetry. Since
-# bl-2071 the landing sweeps the span's transcript entries itself, so
-# the extract is now derived from the whole span rather than from
-# whatever a model happened to nominate — it will actually fill toward
-# its cap, and unlike a tool result it stays in context until its
-# summary is shed. 8 KiB is about two thousand tokens of references per
-# compaction; 32 KiB was a cap nothing reached before and would now be
-# paid every time.
+# `window_percent` says the same thing as a fraction, and is the better
+# spelling where every row states a window — but most do not (brazen
+# ships none; an operator declares one per model with `context_windows`
+# on the `[[provider]]` row), and a row that states none is *declined*
+# at the first boundary under it, so it is not the default. The old
+# default, `every_n_commits`, counted commits, which counts turns, not
+# context: at `n: 20` it compacted a conversation holding thirteen
+# thousand tokens four minutes in, and folded away the message its
+# operator had just sent (docs/DESIGN_CONTEXT_ECONOMY.md §5.1).
+#
+# `extract_bytes: 8192` is about two thousand tokens of references per
+# compaction. Since bl-2071 the landing sweeps the span's transcript
+# entries itself, so the extract is derived from the whole span and fills
+# toward its cap, and unlike a tool result it stays in context until its
+# summary is shed; 32 KiB was a cap nothing reached before and would now
+# be paid every time.
 compaction:
   intermediate:
-    trigger: every_n_commits
-    n: 60
+    trigger: prompt_tokens
+    n: 150000
     extract_bytes: 8192
 
 # Harness-owned retry policy for a step's model call (ARCH §2.10, §4.4):

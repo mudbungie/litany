@@ -50,6 +50,9 @@ entries so the landing vocabulary stays in one place.
   keeps the compaction span reachable after the landing squashes it (§5.4).
 - **Window trigger** — the `window_percent` checkpoint trigger: due when the
   branch's last usage reaches a fraction of the model's context window (§5.1).
+- **Token trigger** — the `prompt_tokens` checkpoint trigger, the shipped
+  default: due when the branch's last usage reaches `n` prompt tokens
+  outright; it needs no window, so it declines nothing (§5.1).
 - **Last usage** — the `usage` sibling of the newest `messages/NNN-<model-id>.json`
   entry in the read-state tree: the provider's report for the last model call
   on the branch (ARCH §2.3 *Usage rides the entry*).
@@ -209,12 +212,36 @@ except that this pointer is one the model can *follow* through the same tool.
 
 ## 5. C — Compaction: trigger, tail, extract, archive
 
-### 5.1 The window trigger
+### 5.1 The window trigger, and the token trigger that ships
 
-**Decision.** A fourth `compaction.intermediate.trigger` variant,
-`window_percent`, with `n` the percentage (the shipped template keeps
-`every_n_commits`: the flip was surveyed and refused — **Surveyed
-(bl-4c64)** below). It is due when the
+**Ruling (operator, 2026-12-09; bl-b1ff) — the shipped clock measures
+context, not turns.** Verbatim: *"the compaction schedule should be
+tunable, but based on the amount of context. 'nearly full' is something
+the user should be able to decide, but either way, 100 turns of 'hi'
+'what?' or whatever shouldn't compact for no reason."* The occasion: the
+commit clock (`every_n_commits`, at `n: 20` on a workspace seeded before
+bl-ce09 moved it to 60) compacted a conversation holding under 13,000
+prompt tokens four minutes in, and folded away the message its operator
+had just sent. This overrules the refusals recorded below (**Surveyed
+(bl-4c64)**, **Re-read (bl-d21b)**) — not by finding a window for every
+row, which is still impossible, but by removing the window from the
+default: a fifth variant, **`prompt_tokens`**, is due when the branch's
+last usage prompt side — this section's numerator, the same read — is
+at least `n` tokens. It needs no denominator, so no row is declined
+under it and none is silently never-due either: a row whose window is
+under `n` meets the provider's own refusal of an overlong prompt, which
+is a failed step and loud (the residual named under *One trigger, no
+safety net* below). `template/workflow.yaml` and
+`workflows/learning-loop.yaml` ship `trigger: prompt_tokens`, `n: 150000`
+— sized for a 200k-token window with room for the reply — and say in
+their comment that `n` is the operator's "nearly full". `window_percent`
+stays as the fraction spelling for workspaces whose rows state a window.
+The paragraphs below that say "the shipped template keeps
+`every_n_commits`" are the record of the refusal this overrules, not the
+current state.
+
+**Decision (bl-a537).** A fourth `compaction.intermediate.trigger` variant,
+`window_percent`, with `n` the percentage. It is due when the
 branch's **last usage** prompt side — `input_total_tokens`, the whole
 prompt with the cached slices included (ARCH §2.3: recorded, never
 computed) — is at least `n`% of the model's **context
@@ -354,7 +381,12 @@ of declaring capacity on the shipped rows in the sentence quoted above.
 ### 5.2 The token tail
 
 **Decision.** `keep_recent_tokens: <n>` beside `keep_recent`; declaring
-both is declined at parse. The compaction point is the **oldest**
+both is declined at parse. Under the token trigger (§5.1, bl-b1ff) the
+tail and the clock are one unit, so the re-arm the commit clock refuses
+(`keep_recent >= n`) is refusable at load here too: `keep_recent_tokens >=
+n` under `prompt_tokens` is declined naming the key — a tail that alone
+costs `n` leaves every landing's next call at or over `n`. The template
+still leaves the token tail unset. The compaction point is the **oldest**
 model-entry commit that leaves the stretch above it costing at most `n`
 prompt tokens to append — the retained tail is the longest such stretch,
 in the provider's own count, no tokenizer. The
@@ -627,6 +659,12 @@ lives, nothing lost. Two gaps, neither this document's to close:
 unchanged; this section is the *values*, and they are one decision because
 the clock counts commits and what a commit costs is the bound.
 
+**Superseded in part (bl-b1ff, §5.1).** The clock no longer counts
+commits: it ships as `prompt_tokens`, `n: 150000`, so the bound no longer
+moves it — the bound still sets what every step pays, and the measured
+history below is why both values stay pinned. The `n: 60` arithmetic in
+this section is the record of the commit clock it replaced.
+
 **What was shipped and what it cost.** 16 KiB + 16 KiB is ~8,000 tokens
 for ONE tool result, and `n: 20` is a compactor about every ten steps.
 Measured on ordinary goals: `bl --help; bl list --help` put 7,684 bytes
@@ -734,6 +772,8 @@ Filed under bl-8175, each gated on this document (`--needs bl-e8ec`):
 - **bl-a537** — §5.1 `window_percent` trigger (needs brazen bl-fb0c for the
   denominator; the variant and its decline land first).
 - **bl-bc20** — §5.2 `keep_recent_tokens`.
+- **bl-b1ff** — §5.1 `prompt_tokens`, shipped as the default (operator
+  ruling 2026-12-09).
 - **bl-e655** — §5.3 the extract at the landing.
 - **bl-2071** — §5.5 the span sweep at the landing (filed after the
   above shipped, against the measurement that they had reclaimed

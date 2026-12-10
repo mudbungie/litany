@@ -158,6 +158,28 @@ fn window_percent_routes_through_the_last_usage() {
 }
 
 #[test]
+fn prompt_tokens_is_due_on_the_last_usage_alone() {
+    // The token trigger (§5.1, operator ruling 2026-12-09): the same
+    // numerator as the window trigger, measured against `n` outright.
+    // No window is needed, so a row that states none is never declined,
+    // and no config-clock field moves it: a branch of many cheap turns
+    // is not due however many commits it has made.
+    let c = cfg(CompactionTrigger::PromptTokens, Some(1000));
+    let used = |prompt| CheckpointState {
+        last_usage: Some(LastUsage {
+            prompt_tokens: prompt,
+            context_window: None,
+            model: "m".into(),
+        }),
+        ..st(9999, 9999, false)
+    };
+    assert!(!due(Some(&c), &used(999)).unwrap());
+    assert!(due(Some(&c), &used(1000)).unwrap());
+    // No model entry yet: not due.
+    assert!(!due(Some(&c), &st(9999, 9999, false)).unwrap());
+}
+
+#[test]
 fn the_two_suppressors_answer_ahead_of_the_windows_decline() {
     // A compactor and a branch with a compaction in flight are excluded
     // under *every* trigger (module docs), so neither reaches the

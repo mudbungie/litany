@@ -137,7 +137,8 @@
         "every_n_commits",
         "every_t_seconds",
         "on_flush",
-        "window_percent"
+        "window_percent",
+        "prompt_tokens"
       ]
     },
     "IntermediateCompaction": {
@@ -175,7 +176,7 @@
           "minimum": 0.0
         },
         "n": {
-          "description": "Required when `trigger == every_n_commits` (commit count), `every_t_seconds` (seconds) or `window_percent` (percent of the model's context window, `1..=100`). Ignored for `on_flush`.",
+          "description": "Required when `trigger == every_n_commits` (commit count), `every_t_seconds` (seconds), `prompt_tokens` (the provider-reported prompt tokens of the branch's last model call) or `window_percent` (percent of the model's context window, `1..=100`). Ignored for `on_flush`.",
           "type": [
             "integer",
             "null"

@@ -18,8 +18,10 @@ pub struct CompactionConfig {
 pub struct IntermediateCompaction {
     pub trigger: CompactionTrigger,
     /// Required when `trigger == every_n_commits` (commit count),
-    /// `every_t_seconds` (seconds) or `window_percent` (percent of the
-    /// model's context window, `1..=100`). Ignored for `on_flush`.
+    /// `every_t_seconds` (seconds), `prompt_tokens` (the provider-reported
+    /// prompt tokens of the branch's last model call) or `window_percent`
+    /// (percent of the model's context window, `1..=100`). Ignored for
+    /// `on_flush`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub n: Option<u32>,
     /// Most recent commits kept out of the compaction span (ARCH §2.6):
@@ -66,6 +68,12 @@ pub enum CompactionTrigger {
     // generated schema's flat string enum into a `oneOf`, and this set
     // is closed and flat by declaration.
     WindowPercent,
+    // Due when the branch's last usage prompt side — the same numerator
+    // `window_percent` reads — reaches `n` tokens outright
+    // (`docs/DESIGN_CONTEXT_ECONOMY.md` §5.1, operator ruling
+    // 2026-12-09). It needs no window, so no row is ever declined under
+    // it: the shipped default. Plain comment for the reason above.
+    PromptTokens,
 }
 
 pub(super) fn validate_compaction(path: &Path, c: &CompactionConfig) -> Result<(), LoadError> {
@@ -74,6 +82,7 @@ pub(super) fn validate_compaction(path: &Path, c: &CompactionConfig) -> Result<(
         CompactionTrigger::EveryNCommits
             | CompactionTrigger::EveryTSeconds
             | CompactionTrigger::WindowPercent
+            | CompactionTrigger::PromptTokens
     );
     let has_n = c.intermediate.n.is_some_and(|n| n > 0);
     if needs_n && !has_n {
@@ -110,6 +119,22 @@ pub(super) fn validate_compaction(path: &Path, c: &CompactionConfig) -> Result<(
             message: "declares the retained tail twice: keep_recent (commits) and \
                       keep_recent_tokens (provider-reported prompt tokens) are one \
                       fact in two units — declare one"
+                .into(),
+        });
+    }
+    // The token twin of the commit rule below: under `prompt_tokens` the
+    // tail and the trigger are one unit, and a landing whose retained
+    // tail alone costs `n` leaves the next call at or over `n` — the
+    // clock re-arms at every landing (§5.2).
+    if matches!(c.intermediate.trigger, CompactionTrigger::PromptTokens)
+        && let (Some(tail), Some(n)) = (c.intermediate.keep_recent_tokens, c.intermediate.n)
+        && tail >= n
+    {
+        return Err(LoadError::Invalid {
+            path: path.to_path_buf(),
+            key: "compaction.intermediate.keep_recent_tokens".into(),
+            message: "must be smaller than n: a retained tail at or over the token \
+                      trigger would re-arm the clock at every landing"
                 .into(),
         });
     }
