@@ -1,7 +1,8 @@
 +++
 title = "compaction is a commit clock: twenty turns of 'hi' compact a conversation holding a few thousand tokens — add a prompt_tokens trigger and ship it as the default"
 created = 1796876901
-updated = 1796876901
+updated = 1796876903
+claimant = "Swam"
 priority = 2
 root_commit = "12899370c9ec7a5ed7f8e26d3d4fb914ea6c3310"
 tags = ["bug"]
