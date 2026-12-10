@@ -16,10 +16,17 @@ use std::io::Write;
 /// in-band `error`, and the first `message_start`'s handshake `v`
 /// (§4.4). Events after the terminal `end` are ignored (defensive — a
 /// buggy adapter emitting stray lines must not corrupt the entry). A
-/// malformed event line — or a `content_stop`'d tool-use block whose
-/// `json_delta` does not parse — surfaces as [`Error::AdapterJson`]; a
-/// tool-use block never `content_stop`'d is caught by the sink's seal
-/// (§2.3, [`StagingWriter::seal`]).
+/// malformed event line surfaces as [`Error::AdapterJson`].
+///
+/// **The in-band `error` outranks the sink** (bl-4e91). A sink failure —
+/// a `content_stop`'d tool-use block whose `json_delta` does not parse —
+/// stops the feeding, never the framing: the segment is still read to its
+/// end, and if it carries an `error` the attempt *is* that error,
+/// whatever the sink said about the content the error cut short (the
+/// caller truncates that content with the segment). Only a segment with
+/// no `error` surfaces the sink's failure; a tool-use block never
+/// `content_stop`'d is caught by the sink's seal (§2.3,
+/// [`StagingWriter::seal`]).
 pub(super) fn run_attempt(
     call: &ModelCall<'_>,
     args: &[&str],
@@ -39,7 +46,7 @@ pub(super) fn run_attempt(
         .run(call.binary, args, request_bytes, &mut |line| {
             response_file.write_all(line)?;
             response_file.write_all(b"\n")?;
-            if feed_err.is_none() && staging_err.is_none() && !ended {
+            if feed_err.is_none() && !ended {
                 match serde_json::from_slice::<Event>(line) {
                     Ok(event) => {
                         match &event {
@@ -54,7 +61,10 @@ pub(super) fn run_attempt(
                         // Terminal `end`/`error`/`finish` are no-ops in the
                         // sink (§2.3), `usage` is not — it rides the entry;
                         // stray post-terminal lines the `!ended` guard blocks.
-                        if let Err(e) = staging.feed(&event) {
+                        // A failed sink is fed no further; framing still is.
+                        if staging_err.is_none()
+                            && let Err(e) = staging.feed(&event)
+                        {
                             staging_err = Some(e);
                         }
                     }
@@ -68,13 +78,14 @@ pub(super) fn run_attempt(
     if let Some(e) = feed_err {
         return Err(Error::AdapterJson(e));
     }
-    if let Some(e) = staging_err {
-        return Err(e);
-    }
-    // An `error` segment is `Failed` even if a trailing `end` closed it;
+    // An `error` segment is `Failed` even if a trailing `end` closed it,
+    // and whatever the sink said about the content it cut short (bl-4e91);
     // no `end` at all is the kill signature (§2.9).
     if let Some(err) = error {
         return Ok(SegmentOutcome::Failed(err));
+    }
+    if let Some(e) = staging_err {
+        return Err(e);
     }
     if !ended {
         return Ok(SegmentOutcome::HalfStream {

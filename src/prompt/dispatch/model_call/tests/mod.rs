@@ -2,10 +2,12 @@
 //!
 //! This module is the scaffolding — stubs, stream builders, and the
 //! `drive` harness; the cases live beside it, split by concern:
-//! [`cases`] for the retry/segment/handshake contract, [`stderr`] for
-//! the §2.3 stderr capture, [`stop`] for the §2.9 bound on the loop.
+//! [`cases`] for the retry/segment/handshake contract, [`dropped`] for a
+//! stream dropped mid-block (bl-4e91), [`stderr`] for the §2.3 stderr
+//! capture, [`stop`] for the §2.9 bound on the loop.
 
 mod cases;
+mod dropped;
 mod stderr;
 mod stop;
 
