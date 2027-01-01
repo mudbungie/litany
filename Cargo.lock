@@ -384,9 +384,9 @@ dependencies = [
 
 [[package]]
 name = "brazen"
-version = "0.0.26"
+version = "0.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "995c1775d692364b62106ed276d3f78561f708b1df64e5e45be724d7ec740c4a"
+checksum = "2e70a4280164e1c750f833476edaca06bd76d3f8c58190a5098ac5b73cc9aa0c"
 dependencies = [
  "base64 0.22.1",
  "libc",
